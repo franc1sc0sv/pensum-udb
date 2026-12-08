@@ -1,8 +1,8 @@
-import { COURSES, TRACKS } from "./data.js?v=202612081207";
+import { COURSES, TRACKS } from "./data.js?v=202612081223";
 import {
   BY_ID, UNLOCKS, ancestors, descendants, trackOf, requiredIds, sumUV, canTake,
   heights, plan, delayImpact, cycleLabel, ROMAN, activate,
-} from "./engine.js?v=202612081207";
+} from "./engine.js?v=202612081223";
 
 /* ───────── Estado ───────── */
 const KEY = "ruta-grado-icc-904-v1";
@@ -602,12 +602,91 @@ document.addEventListener("paste", (e) => {
 });
 
 
+/* ───────── Sincronización con el portal ───────── */
+const SYNC_URL = "https://ruta-grado-sync.franc1sc0-sv-xd.workers.dev/sync";
+const CRED_KEY = "ruta-grado-cuenta";
+const cred = {
+  get() { try { return JSON.parse(decodeURIComponent(escape(atob(localStorage.getItem(CRED_KEY) || "")))); } catch { return null; } },
+  set(u, p) { localStorage.setItem(CRED_KEY, btoa(unescape(encodeURIComponent(JSON.stringify({ u, p }))))); },
+  clear() { localStorage.removeItem(CRED_KEY); },
+};
+let syncing = false;
+
+function ago(t) {
+  if (!t) return "";
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "ahora";
+  if (m < 60) return `hace ${m} min`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `hace ${h} h` : `hace ${Math.round(h / 24)} d`;
+}
+
+function renderAccount(err) {
+  const c = cred.get();
+  $("#login-form").hidden = !!c;
+  $("#linked").hidden = !c;
+  $("#sync-btn").hidden = !c;
+  $("#sync-when").textContent = syncing ? "sincronizando" : ago(store.lastSync);
+  if (c) {
+    $("#lk-user").textContent = c.u;
+    $("#lk-when").textContent = syncing ? "sincronizando…" : store.lastSync ? `sincronizado ${ago(store.lastSync)}` : "";
+  }
+  const errEl = c ? $("#lk-err") : $("#lg-err");
+  errEl.hidden = !err; errEl.textContent = err || "";
+  $("#sync-btn").classList.toggle("err", !!err && !!c);
+  [$("#lg-go"), $("#lk-sync")].forEach((b) => (b.disabled = syncing));
+}
+
+async function syncNow({ fromForm = false } = {}) {
+  const c = cred.get();
+  if (!c || syncing) return;
+  syncing = true; document.body.classList.add("syncing"); renderAccount();
+  let error = null;
+  try {
+    const res = await fetch(SYNC_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuario: c.u, password: c.p }) });
+    const r = await res.json().catch(() => ({ ok: false, error: "El servidor no respondió" }));
+    if (!r.ok) throw Object.assign(new Error(r.error || "No se pudo sincronizar"), { auth: res.ok });
+    const status = Object.fromEntries(Object.entries(r.status || {}).filter(([id, s]) => BY_ID[id] && ["A", "C", "T"].includes(s)));
+    const before = JSON.stringify(store.status);
+    store.status = status;
+    store.track = Object.keys(status).map(trackOf).find(Boolean)?.id || store.track;
+    if (before !== JSON.stringify(status)) store.nextPick = [];
+    store.lastSync = Date.now();
+    save();
+    const n = (s) => Object.values(status).filter((x) => x === s).length;
+    toast(`Sincronizado ✓ ${n("A")} aprobadas · ${n("C")} cursando · ${n("T")} equiv. (P)`);
+    if (!r.read?.expediente) setTimeout(() => toast("⚠ No se pudo leer el Expediente"), 2200);
+  } catch (e) {
+    error = e.message === "Failed to fetch" ? "Sin conexión con el servidor" : e.message;
+    if (fromForm && e.auth) cred.clear();
+    toast(error);
+  } finally {
+    syncing = false; document.body.classList.remove("syncing");
+    render(); renderAccount(error);
+  }
+}
+
+$("#login-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const u = $("#lg-user").value.trim(), p = $("#lg-pass").value;
+  if (!u || !p) return;
+  cred.set(u, p);
+  $("#lg-pass").value = "";
+  syncNow({ fromForm: true });
+});
+$("#lk-sync").addEventListener("click", () => syncNow());
+$("#sync-btn").addEventListener("click", () => syncNow());
+$("#lk-out").addEventListener("click", () => { cred.clear(); store.lastSync = null; save(); renderAccount(); toast("Cuenta desconectada"); });
+setInterval(() => renderAccount(), 60000);
+
 /* ───────── Inicio ───────── */
 buildMap();
 buildBars();
 readImport();
 render();
 moveInk();
+renderAccount();
+if (cred.get()) setTimeout(() => syncNow(), 700);
 addEventListener("resize", () => { clearTimeout(drawEdges.t); drawEdges.t = setTimeout(() => { drawEdges(); moveInk(); }, 120); });
 addEventListener("hashchange", () => { readImport(); render(); });
 addEventListener("storage", (e) => {

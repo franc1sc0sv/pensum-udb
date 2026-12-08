@@ -1,0 +1,8 @@
+name = "ruta-grado-sync"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# No se guardan registros de las peticiones (llevan credenciales).
+[observability]
+enabled = false

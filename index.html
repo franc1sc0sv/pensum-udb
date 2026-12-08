@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=202612081207" />
+  <link rel="stylesheet" href="styles.css?v=202612081223" />
 </head>
 <body>
   <header class="head">
@@ -21,6 +21,10 @@
       <div class="stat"><span class="stat-v" id="st-done">0</span><span class="stat-of">/44</span><span class="stat-k">aprobadas</span></div>
       <div class="stat"><span class="stat-v" id="st-left">0</span><span class="stat-k">ciclos</span></div>
       <div class="stat"><span class="stat-v serif-i" id="st-grad">—</span><span class="stat-k">graduación</span></div>
+      <button class="sync-btn" id="sync-btn" title="Actualizar desde el portal" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>
+        <span id="sync-when"></span>
+      </button>
     </div>
   </header>
 
@@ -119,21 +123,36 @@
     <section id="tab-avance" class="panel" role="tabpanel" hidden>
       <div class="avance">
         <div class="block import">
-          <h2>Importar del portal</h2>
-          <button class="script-btn" id="copy-script">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6l4 4-4 4M10 15h6"/></svg>
-            Copiar script
-          </button>
-          <ol class="steps">
-            <li><span>1</span><p>Entra al <b>portal UDB</b> con tu sesión</p></li>
-            <li><span>2</span><p>Consola <kbd>F12</kbd> → pega → <kbd>Enter</kbd></p></li>
-            <li><span>3</span><p>Se abre esta página con todo cargado ✦</p></li>
-          </ol>
+          <h2>Portal UDB</h2>
+
+          <form class="login" id="login-form" autocomplete="on">
+            <label class="field"><span>Usuario</span><input id="lg-user" name="username" autocomplete="username" placeholder="AB123456" required /></label>
+            <label class="field"><span>Contraseña</span><input id="lg-pass" name="password" type="password" autocomplete="current-password" required /></label>
+            <button class="script-btn" id="lg-go" type="submit">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>
+              <span>Conectar y sincronizar</span>
+            </button>
+            <p class="login-err" id="lg-err" hidden></p>
+          </form>
+
+          <div class="linked" id="linked" hidden>
+            <div class="linked-id"><span class="dot"></span><b id="lk-user"></b><span id="lk-when"></span></div>
+            <div class="linked-actions">
+              <button class="script-btn" id="lk-sync" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>
+                <span>Actualizar</span>
+              </button>
+              <button class="btn ghost danger" id="lk-out" type="button">Desconectar</button>
+            </div>
+            <p class="login-err" id="lk-err" hidden></p>
+          </div>
+
           <div class="sources">
             <div><span class="src">Pénsum</span><span class="sw A"></span><span class="sw C"></span></div>
             <span class="plus">+</span>
             <div><span class="src">Expediente</span><span class="sw A"></span><span class="sw T"></span></div>
           </div>
+          <p class="fine-print">Se guarda solo en este navegador · se sincroniza al abrir · <button class="link-btn" id="copy-script" type="button">script de consola</button></p>
         </div>
 
         <div class="block donut-block">
@@ -158,7 +177,7 @@
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
   <div class="toast" id="toast"></div>
 
-  <script type="module" src="app.js?v=202612081207"></script>
+  <script type="module" src="app.js?v=202612081223"></script>
   <script>
     setTimeout(function () {
       if (document.querySelector("#map .course")) return;
