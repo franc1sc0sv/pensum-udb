@@ -1,5 +1,5 @@
 // Motor de cálculo: requisitos, cadenas, estados y planificación por ciclos.
-import { COURSES, TRACKS } from "./data.js?v=202612081353";
+import { COURSES, TRACKS } from "./data.js?v=202612081414";
 
 export const BY_ID = Object.fromEntries(COURSES.map((c) => [c.id, c]));
 
@@ -143,8 +143,8 @@ export function lowerBound(required, doneSet, perCycle) {
   return Math.max(Math.ceil(rem.length / perCycle), ...Object.values(H));
 }
 
-// Campus Virtual: tres módulos por año (01, 02, 03), como en el portal.
-export const PER_YEAR = 3;
+// Dos ciclos por año: 01 y 02.
+export const PER_YEAR = 2;
 export function cycleLabel(start, offset) {
   const idx = start.year * PER_YEAR + (start.term - 1) + offset;
   const year = Math.floor(idx / PER_YEAR);

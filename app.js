@@ -1,8 +1,8 @@
-import { COURSES, TRACKS } from "./data.js?v=202612081353";
+import { COURSES, TRACKS } from "./data.js?v=202612081414";
 import {
   BY_ID, UNLOCKS, ancestors, descendants, trackOf, requiredIds, sumUV, canTake,
   heights, plan, delayImpact, cycleLabel, ROMAN, activate,
-} from "./engine.js?v=202612081353";
+} from "./engine.js?v=202612081414";
 
 /* ───────── Estado ───────── */
 const KEY = "ruta-grado-icc-904-v1";
@@ -12,16 +12,17 @@ const COLOR = { P: "var(--ink)", A: "var(--ok)", C: "var(--cur)", T: "var(--tra)
 const CYCLE = [undefined, "A", "C", "T"];
 const SHORT = { SGC: "Conocimiento", SSI: "Seguridad", STI: "Gobierno TI" };
 
-// Virtual: 3 módulos al año. Arranca en el siguiente módulo.
+// Dos ciclos por año (01 y 02). Arranca en el siguiente.
 const defaultStart = () => {
-  const d = new Date(), m = d.getMonth();
-  return m < 4 ? { year: d.getFullYear(), term: 2 } : m < 8 ? { year: d.getFullYear(), term: 3 } : { year: d.getFullYear() + 1, term: 1 };
+  const d = new Date();
+  return d.getMonth() >= 6 ? { year: d.getFullYear() + 1, term: 1 } : { year: d.getFullYear(), term: 2 };
 };
 const store = Object.assign(
   { status: {}, track: null, perCycle: 5, start: defaultStart(), assumeCursando: true, nextPick: [], markMode: false,
     grades: {}, inscritas: [], uvRule: "portal", startManual: false },
   (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })()
 );
+if (store.start.term > 2) store.start = { year: store.start.year + 1, term: 1 };
 const save = () => localStorage.setItem(KEY, JSON.stringify(store));
 const ui = { tab: "mapa", selected: null, hover: null, filter: null, query: "", sig: {} };
 
@@ -648,8 +649,9 @@ function nextStart(current, inscritas) {
   const [t, y] = current.split(" ").map(Number);
   const cur = y * 100 + t;
   const future = inscritas.map((x) => x.mod).filter((m) => m > cur).sort((a, b) => a - b)[0];
-  if (future) return { year: Math.floor(future / 100), term: future % 100 };
-  return t >= 3 ? { year: y + 1, term: 1 } : { year: y, term: t + 1 };
+  const norm = (yy, tt) => (tt > 2 ? { year: yy + 1, term: 1 } : { year: yy, term: tt });
+  if (future) return norm(Math.floor(future / 100), future % 100);
+  return t >= 2 ? { year: y + 1, term: 1 } : { year: y, term: 2 };
 }
 
 function ago(t) {
