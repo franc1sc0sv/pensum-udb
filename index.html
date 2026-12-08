@@ -3,168 +3,157 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Ruta de grado · Ing. en Ciencias de la Computación · UDB</title>
-  <meta name="description" content="Mapa interactivo del pénsum 2024 de Ingeniería en Ciencias de la Computación (UDB Virtual): requisitos, bloqueos y cálculo de ciclos para graduarte." />
-  <meta name="theme-color" content="#EFE9DD" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231E1C1A'/%3E%3Ctext x='16' y='23' font-family='Georgia' font-size='19' font-style='italic' text-anchor='middle' fill='%23EFE9DD'%3Ep%3C/text%3E%3C/svg%3E" />
+  <title>Ruta de grado · ICC · UDB</title>
+  <meta name="description" content="Mapa interactivo del pénsum 2024 de Ingeniería en Ciencias de la Computación (UDB): requisitos, bloqueos y ciclos para graduarte." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231E1C1A'/%3E%3Ctext x='16' y='23' font-family='Georgia' font-size='19' font-style='italic' text-anchor='middle' fill='%23EFE9DD'%3Er%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="masthead">
-    <div class="masthead-top">
-      <span>Universidad Don Bosco · Modalidad virtual</span>
-      <span>Carrera 904 · Plan 2024</span>
-    </div>
-    <div class="masthead-title">
+  <header class="head">
+    <div class="brand">
       <h1>Ruta <em>de</em> grado</h1>
-      <p class="subtitle">Ingeniería en Ciencias de la Computación. Un mapa de las 44 materias del pénsum: qué te bloquea, qué abre cada una y cuántos ciclos te faltan.</p>
+      <div class="brand-sub">ICC · 904 · Plan 2024 · UDB</div>
     </div>
-    <div class="ledger" id="ledger" aria-live="polite"></div>
+    <div class="stats">
+      <div class="stat"><span class="stat-v" id="st-done">0</span><span class="stat-of">/44</span><span class="stat-k">aprobadas</span></div>
+      <div class="stat"><span class="stat-v" id="st-left">0</span><span class="stat-k">ciclos</span></div>
+      <div class="stat"><span class="stat-v serif-i" id="st-grad">—</span><span class="stat-k">graduación</span></div>
+    </div>
   </header>
 
+  <div class="strip" id="strip" aria-label="Avance por materia"></div>
+
   <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="mapa" aria-selected="true"><span class="tab-num">I</span> Mapa</button>
-    <button role="tab" data-tab="plan" aria-selected="false"><span class="tab-num">II</span> Planificador</button>
-    <button role="tab" data-tab="datos" aria-selected="false"><span class="tab-num">III</span> Mi avance</button>
+    <button role="tab" data-tab="mapa" aria-selected="true">Mapa</button>
+    <button role="tab" data-tab="plan" aria-selected="false">Plan</button>
+    <button role="tab" data-tab="avance" aria-selected="false">Avance</button>
+    <span class="tab-ink" id="tab-ink"></span>
   </nav>
 
   <div id="import-banner" class="banner" hidden></div>
 
   <main>
-    <!-- ───────────── MAPA ───────────── -->
+    <!-- MAPA -->
     <section id="tab-mapa" class="panel" role="tabpanel">
-      <div class="map-toolbar">
+      <div class="toolbar">
         <div class="legend" id="legend"></div>
-        <div class="toolbar-right">
-          <label class="switch" title="Con esto activo, cada clic cambia el estado de la materia">
+        <div class="tools">
+          <label class="search">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
+            <input type="search" id="search" placeholder="Buscar" autocomplete="off" />
+          </label>
+          <label class="switch" title="Cada clic cambia el estado">
             <input type="checkbox" id="mark-mode" />
             <span class="switch-track"><span class="switch-thumb"></span></span>
-            <span>Marcar rápido</span>
+            <span>Marcar</span>
           </label>
-          <input type="search" id="search" placeholder="Buscar materia o código…" autocomplete="off" />
         </div>
       </div>
-      <p class="hint" id="map-hint">Pasa el cursor por una materia para ver en <b class="c-req">rojo</b> lo que te pide y en <b class="c-open">verde azulado</b> lo que abre. Haz clic para ver el detalle y cambiar su estado.</p>
-
-      <div class="map-layout">
-        <div class="map-scroll">
-          <div class="map" id="map">
-            <svg class="edges" id="edges" aria-hidden="true"></svg>
-          </div>
-        </div>
-        <aside class="detail" id="detail" aria-live="polite"></aside>
+      <div class="map-wrap">
+        <div class="map" id="map"><svg class="edges" id="edges" aria-hidden="true"></svg></div>
       </div>
     </section>
 
-    <!-- ───────────── PLANIFICADOR ───────────── -->
+    <!-- PLAN -->
     <section id="tab-plan" class="panel" role="tabpanel" hidden>
-      <div class="plan-grid">
-        <div class="plan-controls card-block">
-          <h2 class="block-title">Parámetros</h2>
+      <div class="hero">
+        <div class="hero-num">
+          <span class="big" id="v-cycles">0</span>
+          <span class="big-k">ciclos</span>
+        </div>
+        <div class="hero-arrow" aria-hidden="true">
+          <svg viewBox="0 0 120 24"><path d="M0 12 H112 M104 4 L114 12 L104 20"/></svg>
+        </div>
+        <div class="hero-grad">
+          <span class="grad" id="v-grad">—</span>
+          <span class="big-k">graduación</span>
+        </div>
+        <div class="hero-chart">
+          <div class="chart-k">materias por ciclo</div>
+          <div class="bars" id="bars"></div>
+        </div>
+      </div>
 
-          <div class="field">
-            <div class="field-label">Materias por ciclo <span class="muted">(máx. 32 UV = 8)</span></div>
-            <div class="load-picker" id="load-picker"></div>
+      <div class="settings">
+        <div class="set">
+          <span class="set-k">Inicio</span>
+          <div class="seg-mini" id="start-term">
+            <button data-term="1">01</button><button data-term="2">02</button>
           </div>
-
-          <div class="field">
-            <div class="field-label">Próximo ciclo a inscribir</div>
-            <div class="inline">
-              <select id="start-term" aria-label="Ciclo">
-                <option value="1">Ciclo 01 (ene–jun)</option>
-                <option value="2">Ciclo 02 (jul–dic)</option>
-              </select>
-              <input type="number" id="start-year" min="2020" max="2040" aria-label="Año" />
-            </div>
-          </div>
-
-          <div class="field">
-            <div class="field-label">Ruta de seminarios <span class="muted">(ciclos IX y X)</span></div>
-            <div class="track-picker" id="track-picker"></div>
-          </div>
-
-          <div class="field toggles">
-            <label class="check"><input type="checkbox" id="opt-cursando" /> Dar por aprobadas las que estoy cursando</label>
-            <label class="check"><input type="checkbox" id="opt-tramite" /> Contar las equivalencias en trámite como aprobadas</label>
-          </div>
-
-          <div class="field">
-            <div class="field-label">Ciclos restantes según la carga</div>
-            <div id="load-chart" class="load-chart"></div>
+          <div class="stepper">
+            <button data-year="-1" aria-label="Año anterior">‹</button>
+            <span id="start-year">2027</span>
+            <button data-year="1" aria-label="Año siguiente">›</button>
           </div>
         </div>
+        <div class="set">
+          <span class="set-k">Seminario</span>
+          <div class="seg-mini" id="track"></div>
+        </div>
+        <div class="set sw-set">
+          <label class="switch" title="Dar por aprobadas las que estás cursando"><input type="checkbox" id="opt-cursando" /><span class="switch-track"><span class="switch-thumb"></span></span><span>Cursando</span></label>
+          <label class="switch" title="Contar equivalencias en trámite como aprobadas"><input type="checkbox" id="opt-tramite" /><span class="switch-track"><span class="switch-thumb"></span></span><span>Trámite</span></label>
+        </div>
+      </div>
 
-        <div class="plan-main">
-          <div class="verdict" id="verdict"></div>
-
-          <div class="card-block">
-            <div class="block-head">
-              <h2 class="block-title">Arma tu próximo ciclo</h2>
-              <div class="block-actions">
-                <span class="counter" id="pick-counter"></span>
-                <button class="btn ghost" id="pick-suggest">Usar sugerencia</button>
-                <button class="btn ghost" id="pick-clear">Limpiar</button>
-              </div>
-            </div>
-            <p class="hint">Estas son las materias que puedes inscribir ahora. Marca las que piensas llevar y la proyección se recalcula. Las que dicen <b class="c-req">crítica</b> te atrasan la graduación si las dejas para después.</p>
-            <div class="picker" id="picker"></div>
-          </div>
-
-          <div class="card-block">
-            <h2 class="block-title">Proyección ciclo por ciclo</h2>
-            <div class="timeline" id="timeline"></div>
+      <div class="block">
+        <div class="block-head">
+          <h2>Próximo ciclo <span class="pill" id="pick-count"></span></h2>
+          <div class="block-actions">
+            <button class="icon-btn" id="pick-suggest" title="Usar sugerencia">↺</button>
+            <button class="icon-btn" id="pick-clear" title="Limpiar">✕</button>
           </div>
         </div>
+        <div class="picker" id="picker"></div>
+      </div>
+
+      <div class="block">
+        <div class="block-head"><h2>Proyección</h2></div>
+        <div class="timeline" id="timeline"></div>
       </div>
     </section>
 
-    <!-- ───────────── MI AVANCE ───────────── -->
-    <section id="tab-datos" class="panel" role="tabpanel" hidden>
-      <div class="data-grid">
-        <div class="card-block">
-          <h2 class="block-title">Importa tu avance desde el portal</h2>
+    <!-- AVANCE -->
+    <section id="tab-avance" class="panel" role="tabpanel" hidden>
+      <div class="avance">
+        <div class="block import">
+          <h2>Importar del portal</h2>
+          <a class="bookmarklet" id="bookmarklet" href="#" title="Arrástralo a tu barra de marcadores">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h10v14l-5-4-5 4z"/></svg>
+            Ruta de grado
+          </a>
           <ol class="steps">
-            <li>Arrastra este botón a tu barra de marcadores:
-              <a class="bookmarklet" id="bookmarklet" href="#">↗ Importar a Ruta de grado</a>
-            </li>
-            <li>Inicia sesión en el portal y abre <b>EstudiantesPlus → Pénsum</b> (<code>portal.udb.edu.sv/EstudiantesPlus/ESTPensum</code>).</li>
-            <li>Haz clic en el marcador. Se abrirá esta página con tus materias aprobadas e inscritas listas para aplicar.</li>
+            <li><span>1</span><p>Arrástralo a marcadores</p></li>
+            <li><span>2</span><p>Abre <b>Pénsum</b> en el portal</p></li>
+            <li><span>3</span><p>Haz clic en el marcador</p></li>
           </ol>
-          <details class="alt">
-            <summary>¿En el celular o sin marcadores? Usa la consola</summary>
-            <p>En la página Pénsum del portal, abre la consola del navegador (F12 → Console), pega esto y presiona Enter:</p>
-            <pre><code id="console-snippet"></code></pre>
-            <button class="btn" id="copy-snippet">Copiar código</button>
-          </details>
-          <p class="fine">Las equivalencias en trámite («Equiv. (P)» en tu expediente) no aparecen como aprobadas en el pénsum del portal. Márcalas a mano como <b>En trámite</b> desde el mapa.</p>
+          <button class="link-btn" id="copy-snippet">o copia el código para la consola</button>
         </div>
 
-        <div class="card-block">
-          <h2 class="block-title">Guardar y compartir</h2>
-          <p>Tu avance se guarda solo en este navegador. Nada se envía a ningún servidor.</p>
-          <div class="btn-row">
-            <button class="btn" id="copy-link">Copiar enlace con mi avance</button>
-            <button class="btn ghost danger" id="reset">Borrar mi avance</button>
+        <div class="block donut-block">
+          <h2>Tu avance</h2>
+          <div class="donut-wrap">
+            <svg class="donut" id="donut" viewBox="0 0 120 120"></svg>
+            <div class="donut-center"><span id="donut-pct">0</span><small>%</small></div>
           </div>
-          <h3 class="mini-title">Resumen por estado</h3>
-          <div id="summary" class="summary"></div>
-        </div>
-
-        <div class="card-block colophon">
-          <h2 class="block-title">Sobre esta página</h2>
-          <p>Datos tomados del pénsum oficial en el portal EstudiantesPlus (carrera 904, plan 2024). Cada materia vale 4 UV y la carrera suma 44 materias (176 UV): 42 obligatorias más un seminario del grupo TEC01 (ciclo IX) y su continuación del grupo TEC02 (ciclo X). Los seminarios TEC01 piden <b>130 UV aprobadas</b>.</p>
-          <p>La proyección usa la carga que elijas y, en cada ciclo, da prioridad a las materias con la cadena de requisitos más larga. Es una estimación: no considera horarios, cupos, interciclos ni materias que no se abran en un ciclo.</p>
-          <p class="fine">Proyecto no oficial, hecho por estudiantes. Revisa siempre con tu coordinación académica.</p>
+          <div class="donut-legend" id="donut-legend"></div>
+          <div class="actions">
+            <button class="btn" id="copy-link">Copiar enlace</button>
+            <button class="btn ghost danger" id="reset">Borrar</button>
+          </div>
         </div>
       </div>
+      <p class="foot">No oficial · datos del portal UDB · se guarda solo en tu navegador</p>
     </section>
   </main>
 
+  <aside class="drawer" id="drawer" aria-live="polite"></aside>
+  <div class="scrim" id="scrim"></div>
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
-  <div class="toast" id="toast" hidden></div>
+  <div class="toast" id="toast"></div>
 
   <script type="module" src="app.js"></script>
 </body>
