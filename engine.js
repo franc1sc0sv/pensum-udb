@@ -1,0 +1,127 @@
+// Motor de cálculo: requisitos, cadenas, estados y planificación por ciclos.
+import { COURSES, TRACKS } from "./data.js";
+
+export const BY_ID = Object.fromEntries(COURSES.map((c) => [c.id, c]));
+
+// Materias que se abren directamente al aprobar cada una.
+export const UNLOCKS = Object.fromEntries(COURSES.map((c) => [c.id, []]));
+for (const c of COURSES) for (const r of c.req) UNLOCKS[r].push(c.id);
+
+export function ancestors(id, acc = new Set()) {
+  for (const r of BY_ID[id].req) {
+    if (!acc.has(r)) { acc.add(r); ancestors(r, acc); }
+  }
+  return acc;
+}
+
+export function descendants(id, acc = new Set()) {
+  for (const d of UNLOCKS[id]) {
+    if (!acc.has(d)) { acc.add(d); descendants(d, acc); }
+  }
+  return acc;
+}
+
+export function trackOf(id) {
+  return TRACKS.find((t) => t.pair.includes(id)) || null;
+}
+
+/** Materias que cuentan para graduarse según la ruta de seminario elegida. */
+export function requiredIds(trackId) {
+  const t = TRACKS.find((x) => x.id === trackId) || TRACKS[0];
+  return COURSES.filter((c) => !c.group || t.pair.includes(c.id)).map((c) => c.id);
+}
+
+export const uvOf = (id) => BY_ID[id].uv;
+export const sumUV = (ids) => [...ids].reduce((s, id) => s + uvOf(id), 0);
+
+export function canTake(id, doneSet, uvDone) {
+  const c = BY_ID[id];
+  if (doneSet.has(id)) return false;
+  if (!c.req.every((r) => doneSet.has(r))) return false;
+  if (c.uvReq && uvDone < c.uvReq) return false;
+  return true;
+}
+
+/**
+ * Altura = cuántos ciclos seguidos necesitas como mínimo para terminar
+ * esta materia y todo lo que depende de ella (dentro de las requeridas).
+ */
+export function heights(required, doneSet) {
+  const req = new Set(required);
+  const memo = {};
+  const h = (id) => {
+    if (memo[id] != null) return memo[id];
+    let m = 0;
+    for (const d of UNLOCKS[id]) if (req.has(d) && !doneSet.has(d)) m = Math.max(m, h(d));
+    return (memo[id] = 1 + m);
+  };
+  const out = {};
+  for (const id of required) if (!doneSet.has(id)) out[id] = h(id);
+  return out;
+}
+
+function openCount(id, required, doneSet) {
+  const req = new Set(required);
+  return [...descendants(id)].filter((d) => req.has(d) && !doneSet.has(d)).length;
+}
+
+/**
+ * Plan voraz por prioridad: primero la cadena más larga, luego la que más abre,
+ * luego el nivel más bajo. `forced` fija las materias del primer ciclo.
+ */
+export function plan({ done, required, perCycle, forced = null, exclude = null }) {
+  const doneSet = new Set(done);
+  let uv = sumUV(doneSet);
+  const H = heights(required, doneSet);
+  const O = Object.fromEntries(required.map((id) => [id, openCount(id, required, doneSet)]));
+  const prio = (a, b) =>
+    H[b] - H[a] || O[b] - O[a] || BY_ID[a].level - BY_ID[b].level || a.localeCompare(b);
+
+  const rem = new Set(required.filter((id) => !doneSet.has(id)));
+  const terms = [];
+  while (rem.size && terms.length < 40) {
+    const avail = [...rem].filter((id) => canTake(id, doneSet, uv)).sort(prio);
+    let pick;
+    if (terms.length === 0 && forced && forced.length) {
+      pick = forced.filter((id) => avail.includes(id));
+    } else if (terms.length === 0 && exclude) {
+      pick = avail.filter((id) => id !== exclude).slice(0, perCycle);
+    } else {
+      pick = avail.slice(0, perCycle);
+    }
+    if (!pick.length) {
+      if (terms.length === 0 && (forced?.length || exclude)) { terms.push([]); continue; }
+      return { terms, stuck: [...rem], heights: H };
+    }
+    terms.push(pick);
+    for (const id of pick) { doneSet.add(id); rem.delete(id); uv += uvOf(id); }
+  }
+  return { terms, stuck: [...rem], heights: H };
+}
+
+/** Cuántos ciclos extra cuesta dejar cada materia disponible fuera del próximo ciclo. */
+export function delayImpact({ done, required, perCycle, candidates }) {
+  const base = plan({ done, required, perCycle }).terms.length;
+  const out = {};
+  for (const id of candidates) {
+    out[id] = plan({ done, required, perCycle, exclude: id }).terms.length - base;
+  }
+  return out;
+}
+
+export function lowerBound(required, doneSet, perCycle) {
+  const rem = required.filter((id) => !doneSet.has(id));
+  if (!rem.length) return 0;
+  const H = heights(required, doneSet);
+  return Math.max(Math.ceil(rem.length / perCycle), ...Object.values(H));
+}
+
+// Etiquetas de ciclo: 01 (ene–jun) y 02 (jul–dic).
+export function cycleLabel(start, offset) {
+  const idx = start.year * 2 + (start.term - 1) + offset;
+  const year = Math.floor(idx / 2);
+  const term = (idx % 2) + 1;
+  return `0${term}-${year}`;
+}
+
+export const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
