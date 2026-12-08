@@ -94,8 +94,7 @@
           <div class="seg-mini" id="track"></div>
         </div>
         <div class="set sw-set">
-          <label class="switch" title="Dar por aprobadas las que estás cursando"><input type="checkbox" id="opt-cursando" /><span class="switch-track"><span class="switch-thumb"></span></span><span>Cursando</span></label>
-          <label class="switch" title="Contar equivalencias en trámite como aprobadas"><input type="checkbox" id="opt-tramite" /><span class="switch-track"><span class="switch-thumb"></span></span><span>Trámite</span></label>
+          <label class="switch" title="Dar por aprobadas las que estás cursando"><input type="checkbox" id="opt-cursando" /><span class="switch-track"><span class="switch-thumb"></span></span><span>Cursando = aprobada</span></label>
         </div>
       </div>
 
@@ -121,16 +120,20 @@
       <div class="avance">
         <div class="block import">
           <h2>Importar del portal</h2>
-          <a class="bookmarklet" id="bookmarklet" href="#" title="Arrástralo a tu barra de marcadores">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h10v14l-5-4-5 4z"/></svg>
-            Ruta de grado
-          </a>
+          <button class="script-btn" id="copy-script">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6l4 4-4 4M10 15h6"/></svg>
+            Copiar script
+          </button>
           <ol class="steps">
-            <li><span>1</span><p>Arrástralo a marcadores</p></li>
-            <li><span>2</span><p>Abre <b>Pénsum</b> en el portal</p></li>
-            <li><span>3</span><p>Haz clic en el marcador</p></li>
+            <li><span>1</span><p>Abre <b>Pénsum</b> o <b>Expediente</b> en el portal</p></li>
+            <li><span>2</span><p>Consola <kbd>F12</kbd> → pega el script → <kbd>Enter</kbd></p></li>
+            <li><span>3</span><p>Vuelve aquí y pega <kbd>Ctrl</kbd> <kbd>V</kbd></p></li>
           </ol>
-          <button class="link-btn" id="copy-snippet">o copia el código para la consola</button>
+          <button class="paste-zone" id="paste-zone"><kbd>Ctrl</kbd> <kbd>V</kbd><span>pegar aquí</span></button>
+          <div class="sources">
+            <div><span class="src">Pénsum</span><span class="sw A"></span><span class="sw C"></span></div>
+            <div><span class="src">Expediente</span><span class="sw A"></span><span class="sw T"></span></div>
+          </div>
         </div>
 
         <div class="block donut-block">

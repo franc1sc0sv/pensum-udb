@@ -43,17 +43,36 @@ export function canTake(id, doneSet, uvDone) {
 }
 
 /**
- * Altura = cuántos ciclos seguidos necesitas como mínimo para terminar
- * esta materia y todo lo que depende de ella (dentro de las requeridas).
+ * Equivalencias pendientes («Equiv. (P)»): no se cursan, pero solo valen como
+ * aprobadas cuando todos sus prerrequisitos están aprobados. Las activa en cadena.
  */
-export function heights(required, doneSet) {
+export function activate(doneSet, equiv) {
+  let changed = true;
+  const activated = [];
+  while (changed) {
+    changed = false;
+    for (const id of equiv) {
+      if (!doneSet.has(id) && BY_ID[id].req.every((r) => doneSet.has(r))) {
+        doneSet.add(id); activated.push(id); changed = true;
+      }
+    }
+  }
+  return activated;
+}
+
+/**
+ * Altura = cuántos ciclos seguidos necesitas como mínimo para terminar
+ * esta materia y todo lo que depende de ella. Una equivalencia pendiente
+ * no suma ciclo: se activa sola.
+ */
+export function heights(required, doneSet, equiv = new Set()) {
   const req = new Set(required);
   const memo = {};
   const h = (id) => {
     if (memo[id] != null) return memo[id];
     let m = 0;
     for (const d of UNLOCKS[id]) if (req.has(d) && !doneSet.has(d)) m = Math.max(m, h(d));
-    return (memo[id] = 1 + m);
+    return (memo[id] = (equiv.has(id) ? 0 : 1) + m);
   };
   const out = {};
   for (const id of required) if (!doneSet.has(id)) out[id] = h(id);
@@ -68,17 +87,21 @@ function openCount(id, required, doneSet) {
 /**
  * Plan voraz por prioridad: primero la cadena más larga, luego la que más abre,
  * luego el nivel más bajo. `forced` fija las materias del primer ciclo.
+ * `equiv` son equivalencias pendientes: no ocupan cupo y se activan al cumplir requisitos.
  */
-export function plan({ done, required, perCycle, forced = null, exclude = null }) {
+export function plan({ done, required, perCycle, forced = null, exclude = null, equiv = [] }) {
   const doneSet = new Set(done);
+  const eq = new Set([...equiv].filter((id) => !doneSet.has(id)));
+  activate(doneSet, eq);
   let uv = sumUV(doneSet);
-  const H = heights(required, doneSet);
+  const H = heights(required, doneSet, eq);
   const O = Object.fromEntries(required.map((id) => [id, openCount(id, required, doneSet)]));
   const prio = (a, b) =>
     H[b] - H[a] || O[b] - O[a] || BY_ID[a].level - BY_ID[b].level || a.localeCompare(b);
 
-  const rem = new Set(required.filter((id) => !doneSet.has(id)));
+  const rem = new Set(required.filter((id) => !doneSet.has(id) && !eq.has(id)));
   const terms = [];
+  const activations = [];
   while (rem.size && terms.length < 40) {
     const avail = [...rem].filter((id) => canTake(id, doneSet, uv)).sort(prio);
     let pick;
@@ -90,21 +113,24 @@ export function plan({ done, required, perCycle, forced = null, exclude = null }
       pick = avail.slice(0, perCycle);
     }
     if (!pick.length) {
-      if (terms.length === 0 && (forced?.length || exclude)) { terms.push([]); continue; }
-      return { terms, stuck: [...rem], heights: H };
+      if (terms.length === 0 && (forced?.length || exclude)) { terms.push([]); activations.push([]); continue; }
+      return { terms, activations, stuck: [...rem], heights: H };
     }
     terms.push(pick);
     for (const id of pick) { doneSet.add(id); rem.delete(id); uv += uvOf(id); }
+    const act = activate(doneSet, eq);
+    act.forEach((id) => (uv += uvOf(id)));
+    activations.push(act);
   }
-  return { terms, stuck: [...rem], heights: H };
+  return { terms, activations, stuck: [...rem], heights: H };
 }
 
 /** Cuántos ciclos extra cuesta dejar cada materia disponible fuera del próximo ciclo. */
-export function delayImpact({ done, required, perCycle, candidates }) {
-  const base = plan({ done, required, perCycle }).terms.length;
+export function delayImpact({ done, required, perCycle, candidates, equiv = [] }) {
+  const base = plan({ done, required, perCycle, equiv }).terms.length;
   const out = {};
   for (const id of candidates) {
-    out[id] = plan({ done, required, perCycle, exclude: id }).terms.length - base;
+    out[id] = plan({ done, required, perCycle, exclude: id, equiv }).terms.length - base;
   }
   return out;
 }

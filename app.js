@@ -1,12 +1,12 @@
 import { COURSES, TRACKS } from "./data.js";
 import {
   BY_ID, UNLOCKS, ancestors, descendants, trackOf, requiredIds, sumUV, canTake,
-  heights, plan, delayImpact, cycleLabel, ROMAN,
+  heights, plan, delayImpact, cycleLabel, ROMAN, activate,
 } from "./engine.js";
 
 /* ───────── Estado ───────── */
 const KEY = "ruta-grado-icc-904-v1";
-const NAME = { P: "Pendiente", A: "Aprobada", C: "Cursando", T: "Trámite", D: "Disponible", X: "Otra ruta" };
+const NAME = { P: "Pendiente", A: "Aprobada", C: "Cursando", T: "Equiv. (P)", D: "Disponible", X: "Otra ruta" };
 const ICON = { A: "✓", C: "◐", T: "⧗", D: "●" };
 const COLOR = { P: "var(--ink)", A: "var(--ok)", C: "var(--cur)", T: "var(--tra)" };
 const CYCLE = [undefined, "A", "C", "T"];
@@ -17,7 +17,7 @@ const defaultStart = () => {
   return d.getMonth() >= 6 ? { year: d.getFullYear() + 1, term: 1 } : { year: d.getFullYear(), term: 2 };
 };
 const store = Object.assign(
-  { status: {}, track: null, perCycle: 5, start: defaultStart(), assumeCursando: true, countTramite: true, nextPick: [], markMode: false },
+  { status: {}, track: null, perCycle: 5, start: defaultStart(), assumeCursando: true, nextPick: [], markMode: false },
   (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })()
 );
 const save = () => localStorage.setItem(KEY, JSON.stringify(store));
@@ -26,10 +26,15 @@ const ui = { tab: "mapa", selected: null, hover: null, filter: null, query: "", 
 /* ───────── Derivados ───────── */
 const ids = (pred) => Object.keys(store.status).filter((id) => BY_ID[id] && pred(store.status[id]));
 const required = () => requiredIds(store.track || TRACKS[0].id);
-const doneNow = () => new Set(ids((s) => s === "A" || (s === "T" && store.countTramite)));
+const equivIds = () => ids((s) => s === "T");
+function doneNow() {
+  const d = new Set(ids((s) => s === "A"));
+  activate(d, new Set(equivIds()));
+  return d;
+}
 function doneForPlan() {
-  const d = doneNow();
-  if (store.assumeCursando) ids((s) => s === "C").forEach((id) => d.add(id));
+  const d = new Set(ids((s) => s === "A" || (s === "C" && store.assumeCursando)));
+  activate(d, new Set(equivIds()));
   return d;
 }
 function statusOf(id, done, uv) {
@@ -42,16 +47,20 @@ function compute() {
   const done = doneForPlan();
   const req = required();
   const uv = sumUV(done);
-  const candidates = req.filter((id) => canTake(id, done, uv));
+  const equiv = equivIds().filter((id) => !done.has(id));
+  const eqSet = new Set(equiv);
+  const candidates = req.filter((id) => !eqSet.has(id) && canTake(id, done, uv));
   const pick = store.nextPick.filter((id) => candidates.includes(id));
-  const auto = plan({ done, required: req, perCycle: store.perCycle });
-  const result = pick.length ? plan({ done, required: req, perCycle: store.perCycle, forced: pick }) : auto;
-  const H = heights(req, done);
-  const termOf = {};
+  const auto = plan({ done, required: req, perCycle: store.perCycle, equiv });
+  const result = pick.length ? plan({ done, required: req, perCycle: store.perCycle, forced: pick, equiv }) : auto;
+  const H = heights(req, done, eqSet);
+  const termOf = {}, activeAt = {};
   result.terms.forEach((t, i) => t.forEach((id) => (termOf[id] = i)));
+  result.activations.forEach((t, i) => t.forEach((id) => (activeAt[id] = i + 1)));
   const crit = new Set(Object.keys(termOf).filter((id) => termOf[id] + H[id] === result.terms.length));
+  const remaining = req.filter((id) => !done.has(id) && !eqSet.has(id));
   const now = doneNow();
-  return { done, req, uv, candidates, pick, auto, result, H, termOf, crit, now, uvNow: sumUV(now) };
+  return { done, req, uv, equiv, candidates, pick, auto, result, H, termOf, activeAt, crit, now, uvNow: sumUV(now), remaining };
 }
 
 /* ───────── Utilidades ───────── */
@@ -95,9 +104,8 @@ const hideTip = () => (tip.hidden = true);
 
 /* ───────── Cabecera y tira ───────── */
 function renderHead(P) {
-  countTo($("#st-done"), ids((s) => s === "A").length);
-  const remaining = P.req.some((id) => !P.done.has(id));
-  const n = remaining ? P.result.terms.length : 0;
+  countTo($("#st-done"), P.now.size);
+  const n = P.remaining.length ? P.result.terms.length : 0;
   countTo($("#st-left"), n);
   swapText($("#st-grad"), n ? cycleLabel(store.start, n - 1) : "¡Listo!");
 
@@ -148,12 +156,12 @@ function renderMap(P) {
     el.className = `course ${st}${crit ? " crit" : ""}`;
     el.dataset.st = st;
     if (prev && prev !== st) replay(el, "pop");
-    el.querySelector(".ico").textContent = ICON[st] || "";
+    el.querySelector(".ico").textContent = st === "T" && P.now.has(id) ? "✓" : ICON[st] || "";
     el.title = BY_ID[id].name;
   });
   for (let lvl = 1; lvl <= 10; lvl++) {
     const list = COURSES.filter((c) => c.level === lvl && P.req.includes(c.id));
-    const a = list.filter((c) => store.status[c.id] === "A").length;
+    const a = list.filter((c) => P.now.has(c.id)).length;
     const el = $(`[data-cnt="${lvl}"]`, map);
     el.textContent = `${a}/${list.length}`;
     el.classList.toggle("full", a === list.length);
@@ -227,7 +235,12 @@ function renderDrawer(P, animate = false) {
   const segIdx = ["P", "A", "C", "T"].indexOf(raw);
   const chip = (x) => { const s = statusOf(x, P.now, P.uvNow); return `<button class="chip ${s}" data-go="${x}" title="${esc(BY_ID[x].name)}">${ICON[s] || ""} ${x}</button>`; };
   const isCrit = P.crit.has(id) && st !== "A" && st !== "T";
-  const planTile = st === "A" || st === "T" ? `<span class="v">✓</span>` : st === "C" ? `<span class="v sm">ahora</span>` : t != null ? `<span class="v sm">${cycleLabel(store.start, t)}</span>` : `<span class="v">—</span>`;
+  const isEq = st === "T";
+  const eqOn = isEq && P.now.has(id);
+  const at = isEq ? (P.done.has(id) && !eqOn ? 0 : P.activeAt[id]) : null;
+  const planTile = st === "A" || eqOn ? `<span class="v">✓</span>` : st === "C" ? `<span class="v sm">ahora</span>`
+    : isEq ? (at != null ? `<span class="v sm">${cycleLabel(store.start, at)}</span>` : `<span class="v">—</span>`)
+    : t != null ? `<span class="v sm">${cycleLabel(store.start, t)}</span>` : `<span class="v">—</span>`;
   const blocked = pending.size || (c.uvReq && P.uvNow < c.uvReq);
 
   d.innerHTML = `
@@ -238,7 +251,7 @@ function renderDrawer(P, animate = false) {
     <div class="tiles">
       <div class="tile ${blocked ? "alert" : "good"}"><span class="v">${pending.size}</span><span class="k">faltan</span></div>
       <div class="tile"><span class="v">${opens}</span><span class="k">abre</span></div>
-      <div class="tile ${isCrit ? "alert" : ""}">${planTile}<span class="k">${isCrit ? "crítica" : "plan"}</span></div>
+      <div class="tile ${isCrit ? "alert" : ""}">${planTile}<span class="k">${isEq ? (eqOn ? "válida" : "se activa") : isCrit ? "crítica" : "plan"}</span></div>
     </div>
     <div class="d-sec req"><h4>Pide</h4><div class="chips">${c.req.length ? c.req.map(chip).join("") : `<span class="none">${c.uvReq ? `${c.uvReq} UV` : "Nada"}</span>`}</div></div>
     <div class="d-sec open"><h4>Abre</h4><div class="chips">${UNLOCKS[id].length ? UNLOCKS[id].map(chip).join("") : `<span class="none">Nada</span>`}</div></div>
@@ -255,12 +268,11 @@ function buildBars() {
 }
 
 function renderPlan(P) {
-  const remaining = P.req.filter((id) => !P.done.has(id));
-  const n = remaining.length ? P.result.terms.length : 0;
+  const n = P.remaining.length ? P.result.terms.length : 0;
   countTo($("#v-cycles"), n);
   swapText($("#v-grad"), n ? cycleLabel(store.start, n - 1) : "¡Listo!");
 
-  const data = Array.from({ length: 8 }, (_, i) => plan({ done: P.done, required: P.req, perCycle: i + 1 }).terms.length);
+  const data = Array.from({ length: 8 }, (_, i) => plan({ done: P.done, required: P.req, perCycle: i + 1, equiv: P.equiv }).terms.length);
   const max = Math.max(1, ...data);
   $$("#bars .bar").forEach((b, i) => {
     b.classList.toggle("sel", i + 1 === store.perCycle);
@@ -274,10 +286,9 @@ function renderPlan(P) {
   $("#start-year").textContent = store.start.year;
   $("#track").innerHTML = TRACKS.map((t) => `<button data-track="${t.id}" aria-pressed="${store.track === t.id}" title="${t.pair.join(" → ")}">${SHORT[t.id]}</button>`).join("");
   $("#opt-cursando").checked = store.assumeCursando;
-  $("#opt-tramite").checked = store.countTramite;
 
   const sug = new Set(P.auto.terms[0] || []);
-  const impact = delayImpact({ done: P.done, required: P.req, perCycle: store.perCycle, candidates: P.candidates });
+  const impact = delayImpact({ done: P.done, required: P.req, perCycle: store.perCycle, candidates: P.candidates, equiv: P.equiv });
   const reqSet = new Set(P.req);
   const list = [...P.candidates].sort((a, b) => impact[b] - impact[a] || sug.has(b) - sug.has(a) || P.H[b] - P.H[a] || a.localeCompare(b));
   const picker = $("#picker");
@@ -301,14 +312,15 @@ function renderPlan(P) {
     <div class="term ${i === 0 && P.pick.length ? "mine" : ""} ${i === P.result.terms.length - 1 ? "last" : ""}" style="--i:${i}">
       <div class="term-head"><span class="lbl">${cycleLabel(store.start, i)}</span><span class="n">${t.length}</span></div>
       ${t.map((id) => `<button class="tchip ${P.crit.has(id) ? "crit" : ""}" data-go="${id}"><span class="code">${id}</span><span class="name">${esc(BY_ID[id].name)}</span></button>`).join("")}
+      ${(P.result.activations[i] || []).map((id) => `<button class="tchip eq" data-go="${id}" title="Equivalencia que se activa al terminar este ciclo"><span class="code">⧗ ${id} · equiv.</span><span class="name">${esc(BY_ID[id].name)}</span></button>`).join("")}
     </div>`).join("") || `<span class="empty">Pénsum completo ✦</span>`;
   const sigT = JSON.stringify(P.result.terms);
   if (ui.sig.tl !== sigT) { ui.sig.tl = sigT; replay(tl, "anim"); }
 }
 
 /* ───────── Avance ───────── */
-function renderAvance() {
-  const a = ids((s) => s === "A").length, c = ids((s) => s === "C").length, t = ids((s) => s === "T").length;
+function renderAvance(P) {
+  const a = P.now.size, c = ids((s) => s === "C").length, t = equivIds().filter((id) => !P.now.has(id)).length;
   const R = 52, L = 2 * Math.PI * R, total = 44;
   const donut = $("#donut");
   if (!donut.children.length) {
@@ -352,7 +364,7 @@ function render(opts = {}) {
   renderMap(P);
   renderDrawer(P, opts.animateDrawer);
   if (ui.tab === "plan") renderPlan(P);
-  if (ui.tab === "avance") renderAvance();
+  if (ui.tab === "avance") renderAvance(P);
 }
 
 function setStatus(id, s) {
@@ -435,7 +447,6 @@ $("#track").addEventListener("click", (e) => {
   if (b) { store.track = b.dataset.track; store.nextPick = []; save(); render(); }
 });
 $("#opt-cursando").addEventListener("change", (e) => { store.assumeCursando = e.target.checked; store.nextPick = []; save(); render(); });
-$("#opt-tramite").addEventListener("change", (e) => { store.countTramite = e.target.checked; store.nextPick = []; save(); render(); });
 $("#picker").addEventListener("click", (e) => {
   const b = e.target.closest("[data-pick]");
   if (!b) return;
@@ -456,11 +467,12 @@ $("#timeline").addEventListener("click", (e) => {
 
 /* ───────── Importar / compartir ───────── */
 const SITE = location.origin + location.pathname;
-const extractor = `const m=document.getElementById('materia'),e=document.getElementById('estado');if(!m||!e){alert('Abre la página Pénsum del portal UDB (EstudiantesPlus → Pénsum).')}else{const a=m.value.split(','),s=e.value.split(','),o=[];a.forEach((c,i)=>{const t=(s[i]||'').trim();if(t==='A')o.push(c.trim()+'.A');else if(t==='I')o.push(c.trim()+'.C')});const u='${SITE}#import='+o.join(',');console.log(u);window.open(u,'_blank')}`;
-$("#bookmarklet").href = "javascript:(()=>{" + extractor + "})()";
-$("#bookmarklet").addEventListener("click", (e) => { e.preventDefault(); toast("Arrástralo a tu barra de marcadores"); });
-$("#copy-snippet").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(extractor); toast("Copiado · pégalo en la consola del portal"); } catch { toast("No se pudo copiar"); }
+const SCRIPT = `(()=>{const R=/^[A-Z]{3}\\d{3}$/,o={},W={A:3,T:2,C:1},put=(c,s)=>{if(!o[c]||W[s]>W[o[c]])o[c]=s};const m=document.getElementById('materia'),e=document.getElementById('estado');let src='Pénsum';if(m&&e){const a=m.value.split(','),s=e.value.split(',');a.forEach((c,i)=>{c=c.trim();const t=(s[i]||'').trim();if(t==='A')put(c,'A');else if(t==='I')put(c,'C')})}else{src='Expediente';document.querySelectorAll('tr').forEach(tr=>{const td=[...tr.cells].map(x=>x.innerText.trim());const c=td.find(x=>R.test(x));if(!c)return;const r=td.map(x=>x.toLowerCase());if(r.some(x=>/^equiv\\.?\\s*\\(p\\)/.test(x)))put(c,'T');else if(r.some(x=>/^(aprobad|equivalencia|convalidaci)/.test(x)))put(c,'A')})}const k=Object.keys(o);if(!k.length)return console.log('%cAbre Pénsum o Expediente en el portal UDB','color:#b5402a;font-size:14px');const code='RUTA:'+k.map(c=>c+'.'+o[c]).join(',');typeof copy==='function'?copy(code):prompt('Copia esto:',code);console.log('%c✓ '+src+': '+k.length+' materias copiadas. Vuelve a Ruta de grado y pega (Ctrl+V)','color:#4b6a33;font-size:14px;font-weight:bold')})()`;
+const RANK = { A: 3, T: 2, C: 1 };
+
+$("#copy-script").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(SCRIPT); toast("Script copiado ✓"); replay($("#copy-script"), "done"); }
+  catch { prompt("Copia el script:", SCRIPT); }
 });
 $("#copy-link").addEventListener("click", async () => {
   const url = SITE + "#import=" + Object.entries(store.status).map(([id, s]) => `${id}.${s}`).join(",") + (store.track ? `&ruta=${store.track}` : "");
@@ -471,34 +483,65 @@ $("#reset").addEventListener("click", () => {
   store.status = {}; store.track = null; store.nextPick = []; save(); ui.selected = null; render(); toast("Avance borrado");
 });
 
-function readImport() {
-  const h = new URLSearchParams(location.hash.slice(1));
-  const raw = h.get("import");
-  if (raw == null) return;
+function parseCode(text) {
+  text = (text || "").trim();
+  let raw = null, ruta = null;
+  if (text.startsWith("RUTA:")) raw = text.slice(5);
+  else {
+    const i = text.indexOf("#");
+    const h = new URLSearchParams(i >= 0 ? text.slice(i + 1) : "");
+    raw = h.get("import"); ruta = h.get("ruta");
+  }
+  if (raw == null) return null;
   const status = {};
   for (const part of raw.split(",")) {
-    const [id, s] = part.split(".");
-    if (BY_ID[id] && ["A", "C", "T"].includes(s)) status[id] = s;
+    const [id, s] = part.trim().split(".");
+    if (BY_ID[id] && RANK[s]) status[id] = s;
   }
-  const ruta = TRACKS.find((t) => t.id === h.get("ruta"))?.id || null;
-  history.replaceState(null, "", location.pathname + location.search);
-  if (!Object.keys(status).length) return toast("El enlace no trae materias");
-  const cnt = (x) => Object.values(status).filter((s) => s === x).length;
+  return Object.keys(status).length ? { status, ruta: TRACKS.find((t) => t.id === ruta)?.id || null } : null;
+}
+
+function offerImport(data) {
+  const cnt = (x) => Object.values(data.status).filter((s) => s === x).length;
+  const parts = [["A", "aprobadas"], ["C", "cursando"], ["T", "equiv. (P)"]].filter(([s]) => cnt(s)).map(([s, l]) => `<b>${cnt(s)}</b> ${l}`);
   const banner = $("#import-banner");
-  banner.innerHTML = `<span>Importar <b>${cnt("A")}</b> aprobadas · <b>${cnt("C")}</b> cursando${cnt("T") ? ` · <b>${cnt("T")}</b> trámite` : ""}</span><span class="sp"></span>
+  banner.innerHTML = `<span>Importar ${parts.join(" · ")}</span><span class="sp"></span>
     <button class="btn" data-apply>Aplicar</button><button class="btn ghost" data-dismiss>✕</button>`;
   banner.hidden = false;
+  replay(banner, "flash");
   banner.onclick = (e) => {
     if (e.target.closest("[data-apply]")) {
-      const keepT = Object.fromEntries(Object.entries(store.status).filter(([id, s]) => s === "T" && !status[id]));
-      store.status = { ...keepT, ...status };
-      store.track = ruta || Object.keys(store.status).map(trackOf).find(Boolean)?.id || store.track;
+      for (const [id, s] of Object.entries(data.status)) {
+        const cur = store.status[id];
+        if (!cur || RANK[s] >= RANK[cur]) store.status[id] = s;
+      }
+      store.track = data.ruta || store.track || Object.keys(store.status).map(trackOf).find(Boolean)?.id || null;
       store.nextPick = [];
       save(); render(); toast("Avance importado ✓");
       banner.hidden = true;
     } else if (e.target.closest("[data-dismiss]")) banner.hidden = true;
   };
 }
+
+function readImport() {
+  if (!location.hash.includes("import=")) return;
+  const data = parseCode(location.href);
+  history.replaceState(null, "", location.pathname + location.search);
+  if (data) offerImport(data); else toast("El enlace no trae materias");
+}
+
+document.addEventListener("paste", (e) => {
+  if (e.target.closest?.("input, textarea")) return;
+  const data = parseCode(e.clipboardData?.getData("text"));
+  if (data) { e.preventDefault(); offerImport(data); }
+  else if (ui.tab === "avance") toast("Eso no es un código del script");
+});
+$("#paste-zone").addEventListener("click", async () => {
+  try {
+    const data = parseCode(await navigator.clipboard.readText());
+    data ? offerImport(data) : toast("Primero corre el script en el portal");
+  } catch { toast("Usa Ctrl+V"); }
+});
 
 /* ───────── Inicio ───────── */
 buildMap();
