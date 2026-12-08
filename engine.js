@@ -1,5 +1,5 @@
 // Motor de cálculo: requisitos, cadenas, estados y planificación por ciclos.
-import { COURSES, TRACKS } from "./data.js?v=202612081205";
+import { COURSES, TRACKS } from "./data.js?v=202612081207";
 
 export const BY_ID = Object.fromEntries(COURSES.map((c) => [c.id, c]));
 
