@@ -10,7 +10,7 @@ Mapa interactivo del pénsum **904 · plan 2024** (modalidad virtual) de la Univ
 
 Las equivalencias pendientes («Equiv. (P)») no se cursan: valen como aprobadas cuando apruebas sus requisitos, y el plan las activa en el ciclo correspondiente.
 
-Pensado para PC.
+Funciona en PC, tablet y teléfono.
 
 Sitio estático, sin dependencias: `index.html`, `styles.css`, `data.js` (el pénsum), `engine.js` (requisitos y planificación) y `app.js` (interfaz).
 

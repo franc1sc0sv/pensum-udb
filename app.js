@@ -1,8 +1,8 @@
-import { COURSES, TRACKS } from "./data.js?v=202612081223";
+import { COURSES, TRACKS } from "./data.js?v=202612081230";
 import {
   BY_ID, UNLOCKS, ancestors, descendants, trackOf, requiredIds, sumUV, canTake,
   heights, plan, delayImpact, cycleLabel, ROMAN, activate,
-} from "./engine.js?v=202612081223";
+} from "./engine.js?v=202612081230";
 
 /* ───────── Estado ───────── */
 const KEY = "ruta-grado-icc-904-v1";
@@ -167,7 +167,7 @@ function renderMap(P) {
     el.classList.toggle("full", a === list.length);
   }
   $("#legend").innerHTML = ["A", "C", "T", "D", "P"].map((s) =>
-    `<button data-filter="${s}" aria-pressed="${ui.filter === s}"><span class="sw ${s}"></span>${s === "P" ? "Bloqueada" : NAME[s]}<span class="n">${counts[s]}</span></button>`
+    `<button data-filter="${s}" aria-pressed="${ui.filter === s}"><span class="sw ${s}"></span><span class="lbl">${s === "P" ? "Bloqueada" : NAME[s]}</span><span class="n">${counts[s]}</span></button>`
   ).join("");
   highlight();
 }
@@ -222,6 +222,7 @@ function renderDrawer(P, animate = false) {
   const d = $("#drawer");
   const id = ui.selected;
   d.classList.toggle("open", !!id);
+  $("#scrim").classList.toggle("on", !!id);
   if (!id) return;
   const c = BY_ID[id];
   const st = statusOf(id, P.now, P.uvNow);
