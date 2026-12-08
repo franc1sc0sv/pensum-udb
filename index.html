@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=202612081205" />
 </head>
 <body>
   <header class="head">
@@ -159,6 +159,14 @@
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
   <div class="toast" id="toast"></div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=202612081205"></script>
+  <script>
+    setTimeout(function () {
+      if (document.querySelector("#map .course")) return;
+      var b = document.getElementById("import-banner");
+      b.innerHTML = '<span>No cargó bien. Recarga la página con <b>Ctrl + Shift + R</b></span><span class="sp"></span><button class="btn" onclick="location.reload(true)">Recargar</button>';
+      b.hidden = false;
+    }, 4000);
+  </script>
 </body>
 </html>

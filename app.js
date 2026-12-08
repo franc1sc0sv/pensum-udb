@@ -1,8 +1,8 @@
-import { COURSES, TRACKS } from "./data.js";
+import { COURSES, TRACKS } from "./data.js?v=202612081205";
 import {
   BY_ID, UNLOCKS, ancestors, descendants, trackOf, requiredIds, sumUV, canTake,
   heights, plan, delayImpact, cycleLabel, ROMAN, activate,
-} from "./engine.js";
+} from "./engine.js?v=202612081205";
 
 /* ───────── Estado ───────── */
 const KEY = "ruta-grado-icc-904-v1";
