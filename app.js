@@ -1,8 +1,8 @@
-import { COURSES, TRACKS } from "./data.js?v=202612081230";
+import { COURSES, TRACKS } from "./data.js?v=202612081353";
 import {
   BY_ID, UNLOCKS, ancestors, descendants, trackOf, requiredIds, sumUV, canTake,
   heights, plan, delayImpact, cycleLabel, ROMAN, activate,
-} from "./engine.js?v=202612081230";
+} from "./engine.js?v=202612081353";
 
 /* ───────── Estado ───────── */
 const KEY = "ruta-grado-icc-904-v1";
@@ -12,12 +12,14 @@ const COLOR = { P: "var(--ink)", A: "var(--ok)", C: "var(--cur)", T: "var(--tra)
 const CYCLE = [undefined, "A", "C", "T"];
 const SHORT = { SGC: "Conocimiento", SSI: "Seguridad", STI: "Gobierno TI" };
 
+// Virtual: 3 módulos al año. Arranca en el siguiente módulo.
 const defaultStart = () => {
-  const d = new Date();
-  return d.getMonth() >= 6 ? { year: d.getFullYear() + 1, term: 1 } : { year: d.getFullYear(), term: 2 };
+  const d = new Date(), m = d.getMonth();
+  return m < 4 ? { year: d.getFullYear(), term: 2 } : m < 8 ? { year: d.getFullYear(), term: 3 } : { year: d.getFullYear() + 1, term: 1 };
 };
 const store = Object.assign(
-  { status: {}, track: null, perCycle: 5, start: defaultStart(), assumeCursando: true, nextPick: [], markMode: false },
+  { status: {}, track: null, perCycle: 5, start: defaultStart(), assumeCursando: true, nextPick: [], markMode: false,
+    grades: {}, inscritas: [], uvRule: "portal", startManual: false },
   (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })()
 );
 const save = () => localStorage.setItem(KEY, JSON.stringify(store));
@@ -32,11 +34,19 @@ function doneNow() {
   activate(d, new Set(equivIds()));
   return d;
 }
+// Notas del portal: si ya hay nota manda la nota; si no, el interruptor.
+const gradeOf = (id) => store.grades?.[id] || null;
+const passes = (id) => { const g = gradeOf(id); return g ? g.pass : store.assumeCursando; };
 function doneForPlan() {
-  const d = new Set(ids((s) => s === "A" || (s === "C" && store.assumeCursando)));
+  const d = new Set(Object.keys(store.status).filter((id) => BY_ID[id] && (store.status[id] === "A" || (store.status[id] === "C" && passes(id)))));
   activate(d, new Set(equivIds()));
   return d;
 }
+// Regla UV del portal para seminarios: UV ganadas + UV de lo aprobado (las cuenta dos veces).
+const uvFactor = () => (store.uvRule === "strict" ? 1 : 2);
+// Inscritas o preinscritas para el próximo módulo: van fijas en el primer ciclo.
+const fixedIds = (done) => [...new Set((store.inscritas || []).map((x) => x.code))]
+  .filter((id) => BY_ID[id] && !done.has(id) && store.status[id] !== "C" && store.status[id] !== "A");
 function statusOf(id, done, uv) {
   const s = store.status[id];
   if (s) return s;
@@ -47,12 +57,15 @@ function compute() {
   const done = doneForPlan();
   const req = required();
   const uv = sumUV(done);
+  const f = uvFactor();
   const equiv = equivIds().filter((id) => !done.has(id));
   const eqSet = new Set(equiv);
-  const candidates = req.filter((id) => !eqSet.has(id) && canTake(id, done, uv));
-  const pick = store.nextPick.filter((id) => candidates.includes(id));
-  const auto = plan({ done, required: req, perCycle: store.perCycle, equiv });
-  const result = pick.length ? plan({ done, required: req, perCycle: store.perCycle, forced: pick, equiv }) : auto;
+  const candidates = req.filter((id) => !eqSet.has(id) && canTake(id, done, uv * f));
+  const fixed = fixedIds(done).filter((id) => candidates.includes(id));
+  const pick = store.nextPick.filter((id) => candidates.includes(id) && !fixed.includes(id));
+  const opts = { done, required: req, perCycle: store.perCycle, equiv, fixed, uvFactor: f };
+  const auto = plan(opts);
+  const result = pick.length ? plan({ ...opts, forced: [...fixed, ...pick] }) : auto;
   const H = heights(req, done, eqSet);
   const termOf = {}, activeAt = {};
   result.terms.forEach((t, i) => t.forEach((id) => (termOf[id] = i)));
@@ -60,7 +73,7 @@ function compute() {
   const crit = new Set(Object.keys(termOf).filter((id) => termOf[id] + H[id] === result.terms.length));
   const remaining = req.filter((id) => !done.has(id) && !eqSet.has(id));
   const now = doneNow();
-  return { done, req, uv, equiv, candidates, pick, auto, result, H, termOf, activeAt, crit, now, uvNow: sumUV(now), remaining };
+  return { done, req, uv, uvEff: uv * f, f, equiv, candidates, fixed, pick, auto, result, H, termOf, activeAt, crit, now, uvNow: sumUV(now) * f, remaining };
 }
 
 /* ───────── Utilidades ───────── */
@@ -156,8 +169,11 @@ function renderMap(P) {
     el.className = `course ${st}${crit ? " crit" : ""}`;
     el.dataset.st = st;
     if (prev && prev !== st) replay(el, "pop");
-    el.querySelector(".ico").textContent = st === "T" && P.now.has(id) ? "✓" : ICON[st] || "";
-    el.title = BY_ID[id].name;
+    const g = st === "C" ? gradeOf(id) : null;
+    el.querySelector(".ico").textContent = st === "T" && P.now.has(id) ? "✓" : g?.nf != null ? g.nf.toFixed(1) : ICON[st] || "";
+    el.classList.toggle("graded", !!g);
+    el.classList.toggle("fail", st === "C" && !passes(id));
+    el.title = BY_ID[id].name + (g ? ` · nota ${g.nf ?? "—"}` : "");
   });
   for (let lvl = 1; lvl <= 10; lvl++) {
     const list = COURSES.filter((c) => c.level === lvl && P.req.includes(c.id));
@@ -239,10 +255,12 @@ function renderDrawer(P, animate = false) {
   const isEq = st === "T";
   const eqOn = isEq && P.now.has(id);
   const at = isEq ? (P.done.has(id) && !eqOn ? 0 : P.activeAt[id]) : null;
-  const planTile = st === "A" || eqOn ? `<span class="v">✓</span>` : st === "C" ? `<span class="v sm">ahora</span>`
+  const planTile = st === "A" || eqOn ? `<span class="v">✓</span>` : st === "C" ? `<span class="v sm">${passes(id) ? "pasa" : "repite"}</span>`
     : isEq ? (at != null ? `<span class="v sm">${cycleLabel(store.start, at)}</span>` : `<span class="v">—</span>`)
     : t != null ? `<span class="v sm">${cycleLabel(store.start, t)}</span>` : `<span class="v">—</span>`;
-  const blocked = pending.size || (c.uvReq && P.uvNow < c.uvReq);
+  const blocked = pending.size || (c.uvReq && P.uvEff < c.uvReq);
+  const g = gradeOf(id);
+  const gradeSec = st === "C" ? `<div class="d-sec grade ${passes(id) ? "pass" : "fail"}"><h4>Nota</h4><div class="g-row"><span class="g-nf">${g?.nf != null ? g.nf.toFixed(1) : "—"}</span><span class="g-res">${g ? (g.pass ? "Pasa ✓" : "No pasa ✗") : passes(id) ? "Sin nota · se asume que pasa" : "Sin nota · se asume que no"}</span></div></div>` : "";
 
   d.innerHTML = `
     <div class="d-top"><span>${id} · CICLO ${ROMAN[c.level]}</span><button class="d-close" data-close aria-label="Cerrar">✕</button></div>
@@ -256,7 +274,8 @@ function renderDrawer(P, animate = false) {
     </div>
     <div class="d-sec req"><h4>Pide</h4><div class="chips">${c.req.length ? c.req.map(chip).join("") : `<span class="none">${c.uvReq ? `${c.uvReq} UV` : "Nada"}</span>`}</div></div>
     <div class="d-sec open"><h4>Abre</h4><div class="chips">${UNLOCKS[id].length ? UNLOCKS[id].map(chip).join("") : `<span class="none">Nada</span>`}</div></div>
-    ${c.uvReq ? `<div class="d-sec uv"><h4>UV</h4><div class="meter"><i style="width:${Math.min(100, (P.uvNow / c.uvReq) * 100)}%"></i></div><div class="meter-k">${P.uvNow} / ${c.uvReq}</div></div>` : ""}
+    ${gradeSec}
+    ${c.uvReq ? `<div class="d-sec uv"><h4>UV ${P.f > 1 ? "· portal" : ""}</h4><div class="meter"><i style="width:${Math.min(100, (P.uvEff / c.uvReq) * 100)}%"></i></div><div class="meter-k">${P.uvEff} / ${c.uvReq}</div></div>` : ""}
     ${c.group ? `<div class="d-sec uv"><h4>Ruta</h4><div class="chips">${TRACKS.map((tr) => `<button class="chip ${store.track === tr.id ? "on" : ""}" data-track="${tr.id}">${SHORT[tr.id]}</button>`).join("")}</div></div>` : ""}`;
   if (animate) replay(d, "anim");
 }
@@ -273,7 +292,7 @@ function renderPlan(P) {
   countTo($("#v-cycles"), n);
   swapText($("#v-grad"), n ? cycleLabel(store.start, n - 1) : "¡Listo!");
 
-  const data = Array.from({ length: 8 }, (_, i) => plan({ done: P.done, required: P.req, perCycle: i + 1, equiv: P.equiv }).terms.length);
+  const data = Array.from({ length: 8 }, (_, i) => plan({ done: P.done, required: P.req, perCycle: i + 1, equiv: P.equiv, fixed: P.fixed, uvFactor: P.f }).terms.length);
   const max = Math.max(1, ...data);
   $$("#bars .bar").forEach((b, i) => {
     b.classList.toggle("sel", i + 1 === store.perCycle);
@@ -287,35 +306,44 @@ function renderPlan(P) {
   $("#start-year").textContent = store.start.year;
   $("#track").innerHTML = TRACKS.map((t) => `<button data-track="${t.id}" aria-pressed="${store.track === t.id}" title="${t.pair.join(" → ")}">${SHORT[t.id]}</button>`).join("");
   $("#opt-cursando").checked = store.assumeCursando;
+  $("#opt-uvportal").checked = store.uvRule !== "strict";
 
   const sug = new Set(P.auto.terms[0] || []);
-  const impact = delayImpact({ done: P.done, required: P.req, perCycle: store.perCycle, candidates: P.candidates, equiv: P.equiv });
+  const impact = delayImpact({ done: P.done, required: P.req, perCycle: store.perCycle, candidates: P.candidates.filter((id) => !P.fixed.includes(id)), equiv: P.equiv, fixed: P.fixed, uvFactor: P.f });
   const reqSet = new Set(P.req);
-  const list = [...P.candidates].sort((a, b) => impact[b] - impact[a] || sug.has(b) - sug.has(a) || P.H[b] - P.H[a] || a.localeCompare(b));
+  const fx = new Set(P.fixed);
+  const list = [...P.candidates].sort((a, b) => fx.has(b) - fx.has(a) || (impact[b] || 0) - (impact[a] || 0) || sug.has(b) - sug.has(a) || P.H[b] - P.H[a] || a.localeCompare(b));
   const picker = $("#picker");
   picker.innerHTML = list.length ? list.map((id, i) => {
     const opens = [...descendants(id)].filter((x) => reqSet.has(x) && !P.done.has(x)).length;
-    const on = P.pick.includes(id);
-    return `<button class="pick ${on ? "on" : ""} ${!P.pick.length && sug.has(id) ? "sug" : ""}" data-pick="${id}" style="--i:${i}">
+    const on = P.pick.includes(id) || fx.has(id);
+    return `<button class="pick ${on ? "on" : ""} ${fx.has(id) ? "fixed" : ""} ${!P.pick.length && sug.has(id) && !fx.has(id) ? "sug" : ""}" data-pick="${id}" style="--i:${i}">
       <span class="code">${id}</span><span class="name">${esc(BY_ID[id].name)}</span>
-      <span class="badges">${impact[id] > 0 ? `<span class="badge crit" title="Si la pospones te atrasas">+${impact[id]}</span>` : ""}${opens ? `<span class="badge open" title="Materias que abre">↗${opens}</span>` : ""}</span></button>`;
+      <span class="badges">${fx.has(id) ? `<span class="badge ins" title="Ya inscrita en el portal">inscrita</span>` : ""}${impact[id] > 0 ? `<span class="badge crit" title="Si la pospones te atrasas">+${impact[id]}</span>` : ""}${opens ? `<span class="badge open" title="Materias que abre">↗${opens}</span>` : ""}</span></button>`;
   }).join("") : `<span class="empty">Nada disponible</span>`;
   const sigP = list.join();
   if (ui.sig.picker !== sigP) { ui.sig.picker = sigP; replay(picker, "anim"); }
 
   const pill = $("#pick-count");
   const delay = P.pick.length ? P.result.terms.length - P.auto.terms.length : 0;
-  pill.textContent = P.pick.length ? `${P.pick.length} · ${P.pick.length * 4} UV${delay > 0 ? ` · +${delay} ciclo${delay > 1 ? "s" : ""}` : ""}` : `sugerencia · ${sug.size}`;
+  const mine = P.pick.length + P.fixed.length;
+  pill.textContent = P.pick.length ? `${mine} · ${mine * 4} UV${delay > 0 ? ` · +${delay} ciclo${delay > 1 ? "s" : ""}` : ""}` : `sugerencia · ${sug.size}`;
   pill.classList.toggle("delay", delay > 0);
 
   const tl = $("#timeline");
-  tl.innerHTML = P.result.terms.map((t, i) => `
-    <div class="term ${i === 0 && P.pick.length ? "mine" : ""} ${i === P.result.terms.length - 1 ? "last" : ""}" style="--i:${i}">
+  const cur = ids((s) => s === "C");
+  const nowCard = cur.length ? `
+    <div class="term now" style="--i:0">
+      <div class="term-head"><span class="lbl">Ahora</span><span class="n">${cur.filter(passes).length}/${cur.length} ✓</span></div>
+      ${cur.map((id) => { const g = gradeOf(id), ok = passes(id); return `<button class="tchip ${ok ? "pass" : "fail"}" data-go="${id}" title="${g ? `Nota final ${g.nf ?? "—"} · ${esc(g.res || "")}` : "Sin nota todavía"}"><span class="code">${id}<b class="nf">${g?.nf != null ? g.nf.toFixed(1) : "—"} ${ok ? "✓" : "✗"}</b></span><span class="name">${esc(BY_ID[id].name)}</span></button>`; }).join("")}
+    </div>` : "";
+  tl.innerHTML = nowCard + P.result.terms.map((t, i) => `
+    <div class="term ${i === 0 && (P.pick.length || P.fixed.length) ? "mine" : ""} ${i === P.result.terms.length - 1 ? "last" : ""}" style="--i:${i + (cur.length ? 1 : 0)}">
       <div class="term-head"><span class="lbl">${cycleLabel(store.start, i)}</span><span class="n">${t.length}</span></div>
-      ${t.map((id) => `<button class="tchip ${P.crit.has(id) ? "crit" : ""}" data-go="${id}"><span class="code">${id}</span><span class="name">${esc(BY_ID[id].name)}</span></button>`).join("")}
+      ${t.map((id) => `<button class="tchip ${P.crit.has(id) ? "crit" : ""} ${i === 0 && fx.has(id) ? "fix" : ""}" data-go="${id}"><span class="code">${id}</span><span class="name">${esc(BY_ID[id].name)}</span></button>`).join("")}
       ${(P.result.activations[i] || []).map((id) => `<button class="tchip eq" data-go="${id}" title="Equivalencia que se activa al terminar este ciclo"><span class="code">⧗ ${id} · equiv.</span><span class="name">${esc(BY_ID[id].name)}</span></button>`).join("")}
     </div>`).join("") || `<span class="empty">Pénsum completo ✦</span>`;
-  const sigT = JSON.stringify(P.result.terms);
+  const sigT = JSON.stringify([P.result.terms, cur]);
   if (ui.sig.tl !== sigT) { ui.sig.tl = sigT; replay(tl, "anim"); }
 }
 
@@ -437,23 +465,25 @@ $("#bars").addEventListener("click", (e) => {
 });
 $("#start-term").addEventListener("click", (e) => {
   const b = e.target.closest("[data-term]");
-  if (b) { store.start.term = +b.dataset.term; save(); render(); }
+  if (b) { store.start.term = +b.dataset.term; store.startManual = true; save(); render(); }
 });
 $(".stepper").addEventListener("click", (e) => {
   const b = e.target.closest("[data-year]");
-  if (b) { store.start.year = Math.min(2040, Math.max(2020, store.start.year + +b.dataset.year)); save(); render(); }
+  if (b) { store.start.year = Math.min(2040, Math.max(2020, store.start.year + +b.dataset.year)); store.startManual = true; save(); render(); }
 });
 $("#track").addEventListener("click", (e) => {
   const b = e.target.closest("[data-track]");
   if (b) { store.track = b.dataset.track; store.nextPick = []; save(); render(); }
 });
 $("#opt-cursando").addEventListener("change", (e) => { store.assumeCursando = e.target.checked; store.nextPick = []; save(); render(); });
+$("#opt-uvportal").addEventListener("change", (e) => { store.uvRule = e.target.checked ? "portal" : "strict"; store.nextPick = []; save(); render(); });
 $("#picker").addEventListener("click", (e) => {
   const b = e.target.closest("[data-pick]");
   if (!b) return;
   const cands = compute().candidates;
   const set = new Set(store.nextPick.filter((x) => cands.includes(x)));
   const id = b.dataset.pick;
+  if (b.classList.contains("fixed")) return toast("Ya está inscrita en el portal");
   if (set.has(id)) set.delete(id);
   else if (set.size >= 8) return toast("Máximo 8 materias (32 UV)");
   else set.add(id);
@@ -613,6 +643,15 @@ const cred = {
 };
 let syncing = false;
 
+// Primer módulo a planificar: el de las inscritas futuras, o el siguiente al actual del portal.
+function nextStart(current, inscritas) {
+  const [t, y] = current.split(" ").map(Number);
+  const cur = y * 100 + t;
+  const future = inscritas.map((x) => x.mod).filter((m) => m > cur).sort((a, b) => a - b)[0];
+  if (future) return { year: Math.floor(future / 100), term: future % 100 };
+  return t >= 3 ? { year: y + 1, term: 1 } : { year: y, term: t + 1 };
+}
+
 function ago(t) {
   if (!t) return "";
   const m = Math.round((Date.now() - t) / 60000);
@@ -652,10 +691,15 @@ async function syncNow({ fromForm = false } = {}) {
     store.status = status;
     store.track = Object.keys(status).map(trackOf).find(Boolean)?.id || store.track;
     if (before !== JSON.stringify(status)) store.nextPick = [];
+    store.grades = Object.fromEntries(Object.entries(r.grades || {}).filter(([id]) => BY_ID[id]));
+    store.inscritas = (r.inscritas || []).filter((x) => BY_ID[x.code]);
+    store.uvPortal = r.uvPortal ?? null;
+    if (r.current && !store.startManual) store.start = nextStart(r.current, store.inscritas);
     store.lastSync = Date.now();
     save();
     const n = (s) => Object.values(status).filter((x) => x === s).length;
-    toast(`Sincronizado ✓ ${n("A")} aprobadas · ${n("C")} cursando · ${n("T")} equiv. (P)`);
+    const ins = store.inscritas.length;
+    toast(`Sincronizado ✓ ${n("A")} aprobadas · ${n("C")} cursando${ins ? ` · ${ins} inscritas` : ""} · ${n("T")} equiv. (P)`);
     if (!r.read?.expediente) setTimeout(() => toast("⚠ No se pudo leer el Expediente"), 2200);
   } catch (e) {
     error = e.message === "Failed to fetch" ? "Sin conexión con el servidor" : e.message;

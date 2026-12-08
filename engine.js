@@ -1,5 +1,5 @@
 // Motor de cálculo: requisitos, cadenas, estados y planificación por ciclos.
-import { COURSES, TRACKS } from "./data.js?v=202612081230";
+import { COURSES, TRACKS } from "./data.js?v=202612081353";
 
 export const BY_ID = Object.fromEntries(COURSES.map((c) => [c.id, c]));
 
@@ -89,7 +89,7 @@ function openCount(id, required, doneSet) {
  * luego el nivel más bajo. `forced` fija las materias del primer ciclo.
  * `equiv` son equivalencias pendientes: no ocupan cupo y se activan al cumplir requisitos.
  */
-export function plan({ done, required, perCycle, forced = null, exclude = null, equiv = [] }) {
+export function plan({ done, required, perCycle, forced = null, exclude = null, equiv = [], fixed = [], uvFactor = 1 }) {
   const doneSet = new Set(done);
   const eq = new Set([...equiv].filter((id) => !doneSet.has(id)));
   activate(doneSet, eq);
@@ -103,14 +103,15 @@ export function plan({ done, required, perCycle, forced = null, exclude = null, 
   const terms = [];
   const activations = [];
   while (rem.size && terms.length < 40) {
-    const avail = [...rem].filter((id) => canTake(id, doneSet, uv)).sort(prio);
+    const avail = [...rem].filter((id) => canTake(id, doneSet, uv * uvFactor)).sort(prio);
     let pick;
     if (terms.length === 0 && forced && forced.length) {
       pick = forced.filter((id) => avail.includes(id));
-    } else if (terms.length === 0 && exclude) {
-      pick = avail.filter((id) => id !== exclude).slice(0, perCycle);
     } else {
-      pick = avail.slice(0, perCycle);
+      // Las inscritas van sí o sí en el primer ciclo; el resto se completa por prioridad.
+      const fix = terms.length === 0 ? fixed.filter((id) => avail.includes(id)) : [];
+      const rest = avail.filter((id) => !fix.includes(id) && !(terms.length === 0 && id === exclude));
+      pick = [...fix, ...rest.slice(0, Math.max(0, perCycle - fix.length))];
     }
     if (!pick.length) {
       if (terms.length === 0 && (forced?.length || exclude)) { terms.push([]); activations.push([]); continue; }
@@ -126,11 +127,11 @@ export function plan({ done, required, perCycle, forced = null, exclude = null, 
 }
 
 /** Cuántos ciclos extra cuesta dejar cada materia disponible fuera del próximo ciclo. */
-export function delayImpact({ done, required, perCycle, candidates, equiv = [] }) {
-  const base = plan({ done, required, perCycle, equiv }).terms.length;
+export function delayImpact({ done, required, perCycle, candidates, equiv = [], fixed = [], uvFactor = 1 }) {
+  const base = plan({ done, required, perCycle, equiv, fixed, uvFactor }).terms.length;
   const out = {};
   for (const id of candidates) {
-    out[id] = plan({ done, required, perCycle, exclude: id, equiv }).terms.length - base;
+    out[id] = plan({ done, required, perCycle, exclude: id, equiv, fixed, uvFactor }).terms.length - base;
   }
   return out;
 }
@@ -142,11 +143,12 @@ export function lowerBound(required, doneSet, perCycle) {
   return Math.max(Math.ceil(rem.length / perCycle), ...Object.values(H));
 }
 
-// Etiquetas de ciclo: 01 (ene–jun) y 02 (jul–dic).
+// Campus Virtual: tres módulos por año (01, 02, 03), como en el portal.
+export const PER_YEAR = 3;
 export function cycleLabel(start, offset) {
-  const idx = start.year * 2 + (start.term - 1) + offset;
-  const year = Math.floor(idx / 2);
-  const term = (idx % 2) + 1;
+  const idx = start.year * PER_YEAR + (start.term - 1) + offset;
+  const year = Math.floor(idx / PER_YEAR);
+  const term = (idx % PER_YEAR) + 1;
   return `0${term}-${year}`;
 }
 

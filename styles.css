@@ -333,6 +333,24 @@ main { padding: 20px var(--pad) 60px; }
 .tchip.crit .code { color: var(--req); }
 .tchip.eq { background: var(--tra-tint); border-color: transparent; border-left: 3px solid var(--tra); }
 .tchip.eq .code { color: var(--tra); }
+.tchip .nf { float: right; font-weight: 600; }
+.tchip.pass { border-left: 3px solid var(--ok); }
+.tchip.pass .nf { color: var(--ok); }
+.tchip.fail { border-left: 3px solid var(--req); background: color-mix(in srgb, var(--req) 7%, var(--card)); }
+.tchip.fail .nf { color: var(--req); }
+.tchip.fix { border-left: 3px solid var(--ink); }
+.tchip.fix .code::after { content: " · inscrita"; color: var(--ink); }
+.term.now .term-head { border-bottom: 2px solid var(--cur); }
+.term.now .lbl { font-style: italic; color: var(--cur); }
+.badge.ins { background: var(--card); color: var(--ink); }
+.pick.fixed { cursor: default; }
+.course.graded .ico { width: auto; min-width: 16px; padding: 0 4px; border-radius: 8px; font-size: 9px; }
+.course.C.fail .ico { background: var(--req); }
+.d-sec.grade .g-row { display: flex; align-items: baseline; gap: 10px; }
+.d-sec.grade .g-nf { font: 400 34px/1 var(--serif); }
+.d-sec.grade .g-res { font: 500 12px var(--mono); }
+.d-sec.grade.pass .g-nf, .d-sec.grade.pass .g-res { color: var(--ok); }
+.d-sec.grade.fail .g-nf, .d-sec.grade.fail .g-res { color: var(--req); }
 
 /* ───────── Avance ───────── */
 .avance { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 1040px; margin: 0 auto; }
