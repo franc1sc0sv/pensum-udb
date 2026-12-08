@@ -6,7 +6,7 @@ Mapa interactivo del pénsum **904 · plan 2024** (modalidad virtual) de la Univ
 
 - **Mapa:** las 44 materias por ciclo, con lo que pide (rojo) y lo que abre (verde azulado) cada una.
 - **Plan:** ciclos restantes según cuántas materias llevas, tu próximo ciclo y la proyección hasta graduarte.
-- **Avance:** un script de consola importa tu avance desde Pénsum (aprobadas y cursando) o Expediente (aprobadas y equivalencias pendientes). Se guarda solo en tu navegador.
+- **Avance:** un solo comando en la consola del portal lee Pénsum (aprobadas y cursando) y Expediente (aprobadas y equivalencias pendientes) y abre la página con todo cargado. Se guarda solo en tu navegador.
 
 Las equivalencias pendientes («Equiv. (P)») no se cursan: valen como aprobadas cuando apruebas sus requisitos, y el plan las activa en el ciclo correspondiente.
 

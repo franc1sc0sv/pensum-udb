@@ -394,3 +394,5 @@ kbd {
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .steps p { margin: 0; }
+.sources .plus { align-self: center; font: 400 20px var(--serif); color: var(--muted); }
+.sources { margin-top: auto; }

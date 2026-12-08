@@ -467,7 +467,60 @@ $("#timeline").addEventListener("click", (e) => {
 
 /* ───────── Importar / compartir ───────── */
 const SITE = location.origin + location.pathname;
-const SCRIPT = `(()=>{const R=/^[A-Z]{3}\\d{3}$/,o={},W={A:3,T:2,C:1},put=(c,s)=>{if(!o[c]||W[s]>W[o[c]])o[c]=s};const m=document.getElementById('materia'),e=document.getElementById('estado');let src='Pénsum';if(m&&e){const a=m.value.split(','),s=e.value.split(',');a.forEach((c,i)=>{c=c.trim();const t=(s[i]||'').trim();if(t==='A')put(c,'A');else if(t==='I')put(c,'C')})}else{src='Expediente';document.querySelectorAll('tr').forEach(tr=>{const td=[...tr.cells].map(x=>x.innerText.trim());const c=td.find(x=>R.test(x));if(!c)return;const r=td.map(x=>x.toLowerCase());if(r.some(x=>/^equiv\\.?\\s*\\(p\\)/.test(x)))put(c,'T');else if(r.some(x=>/^(aprobad|equivalencia|convalidaci)/.test(x)))put(c,'A')})}const k=Object.keys(o);if(!k.length)return console.log('%cAbre Pénsum o Expediente en el portal UDB','color:#b5402a;font-size:14px');const code='RUTA:'+k.map(c=>c+'.'+o[c]).join(',');typeof copy==='function'?copy(code):prompt('Copia esto:',code);console.log('%c✓ '+src+': '+k.length+' materias copiadas. Vuelve a Ruta de grado y pega (Ctrl+V)','color:#4b6a33;font-size:14px;font-weight:bold')})()`;
+// Se ejecuta en la consola de portal.udb.edu.sv: lee Pénsum + Expediente y abre Ruta de grado.
+async function portalScript(SITE) {
+  const B = "https://portal.udb.edu.sv/EstudiantesPlus/";
+  const R = /^[A-Z]{3}\d{3}$/, o = {}, W = { A: 3, T: 2, C: 1 };
+  const put = (c, s) => { if (!o[c] || W[s] > W[o[c]]) o[c] = s; };
+  const log = (m, c = "#8a8173") => console.log("%c" + m, `color:${c};font-size:13px;font-weight:600`);
+  if (!location.hostname.endsWith("portal.udb.edu.sv")) return log("✕ Corre esto en portal.udb.edu.sv con tu sesión iniciada", "#b5402a");
+  const fromPensum = (d) => {
+    const m = d.getElementById("materia"), e = d.getElementById("estado");
+    if (!m || !e) return 0;
+    const s = e.value.split(",");
+    m.value.split(",").forEach((c, i) => { c = c.trim(); const t = (s[i] || "").trim(); if (t === "A") put(c, "A"); else if (t === "I") put(c, "C"); });
+    return 1;
+  };
+  const fromExp = (d) => {
+    let n = 0;
+    d.querySelectorAll("tr").forEach((tr) => {
+      const td = [...tr.cells].map((x) => x.textContent.trim());
+      const c = td.find((x) => R.test(x));
+      if (!c) return;
+      const r = td.map((x) => x.toLowerCase());
+      if (r.some((x) => /^equiv\.?\s*\(p\)/.test(x))) { put(c, "T"); n++; }
+      else if (r.some((x) => /^(aprobad|equivalencia|convalidaci)/.test(x))) { put(c, "A"); n++; }
+    });
+    return n;
+  };
+  const viaFetch = async (p) => new DOMParser().parseFromString(await (await fetch(B + p, { credentials: "include" })).text(), "text/html");
+  const viaFrame = (p) => new Promise((res) => {
+    const f = document.createElement("iframe");
+    f.style.cssText = "position:fixed;left:-9999px;width:800px;height:600px";
+    f.src = B + p;
+    f.onload = () => setTimeout(() => { try { res(f.contentDocument); } catch { res(null); } }, 2500);
+    document.body.appendChild(f);
+    setTimeout(() => res(null), 20000);
+  });
+  const read = async (p, fn) => {
+    if (location.pathname.includes(p) && fn(document)) return 1;
+    try { if (fn(await viaFetch(p))) return 1; } catch {}
+    const d = await viaFrame(p);
+    return d ? fn(d) : 0;
+  };
+  log("Leyendo Pénsum y Expediente…");
+  const okP = await read("ESTPensum", fromPensum);
+  const okE = await read("Expediente", fromExp);
+  if (!okP) log("⚠ No pude leer el Pénsum (sin materias cursando)", "#b9821a");
+  if (!okE) log("⚠ No pude leer el Expediente (sin equivalencias pendientes)", "#b9821a");
+  const k = Object.keys(o);
+  if (!k.length) return log("✕ No encontré materias. ¿Iniciaste sesión?", "#b5402a");
+  const n = (s) => k.filter((c) => o[c] === s).length;
+  log(`✓ ${n("A")} aprobadas · ${n("C")} cursando · ${n("T")} equiv. (P). Abriendo Ruta de grado…`, "#4b6a33");
+  const url = SITE + "#import=" + k.map((c) => c + "." + o[c]).join(",") + "&auto=1";
+  if (!window.open(url, "_blank")) location.href = url;
+}
+const SCRIPT = `(${portalScript})(${JSON.stringify(SITE)})`;
 const RANK = { A: 3, T: 2, C: 1 };
 
 $("#copy-script").addEventListener("click", async () => {
@@ -485,12 +538,12 @@ $("#reset").addEventListener("click", () => {
 
 function parseCode(text) {
   text = (text || "").trim();
-  let raw = null, ruta = null;
+  let raw = null, ruta = null, auto = false;
   if (text.startsWith("RUTA:")) raw = text.slice(5);
   else {
     const i = text.indexOf("#");
     const h = new URLSearchParams(i >= 0 ? text.slice(i + 1) : "");
-    raw = h.get("import"); ruta = h.get("ruta");
+    raw = h.get("import"); ruta = h.get("ruta"); auto = h.get("auto") === "1";
   }
   if (raw == null) return null;
   const status = {};
@@ -498,7 +551,7 @@ function parseCode(text) {
     const [id, s] = part.trim().split(".");
     if (BY_ID[id] && RANK[s]) status[id] = s;
   }
-  return Object.keys(status).length ? { status, ruta: TRACKS.find((t) => t.id === ruta)?.id || null } : null;
+  return Object.keys(status).length ? { status, auto, ruta: TRACKS.find((t) => t.id === ruta)?.id || null } : null;
 }
 
 function offerImport(data) {
@@ -527,7 +580,18 @@ function readImport() {
   if (!location.hash.includes("import=")) return;
   const data = parseCode(location.href);
   history.replaceState(null, "", location.pathname + location.search);
-  if (data) offerImport(data); else toast("El enlace no trae materias");
+  if (!data) return toast("El enlace no trae materias");
+  if (data.auto) applySnapshot(data); else offerImport(data);
+}
+
+// Importación completa desde el script: reemplaza el avance con lo que dice el portal.
+function applySnapshot(data) {
+  store.status = { ...data.status };
+  store.track = Object.keys(store.status).map(trackOf).find(Boolean)?.id || store.track;
+  store.nextPick = [];
+  save();
+  const n = (s) => Object.values(data.status).filter((x) => x === s).length;
+  setTimeout(() => toast(`Importado ✓ ${n("A")} aprobadas · ${n("C")} cursando · ${n("T")} equiv. (P)`), 600);
 }
 
 document.addEventListener("paste", (e) => {
@@ -536,12 +600,7 @@ document.addEventListener("paste", (e) => {
   if (data) { e.preventDefault(); offerImport(data); }
   else if (ui.tab === "avance") toast("Eso no es un código del script");
 });
-$("#paste-zone").addEventListener("click", async () => {
-  try {
-    const data = parseCode(await navigator.clipboard.readText());
-    data ? offerImport(data) : toast("Primero corre el script en el portal");
-  } catch { toast("Usa Ctrl+V"); }
-});
+
 
 /* ───────── Inicio ───────── */
 buildMap();
@@ -550,7 +609,11 @@ readImport();
 render();
 moveInk();
 addEventListener("resize", () => { clearTimeout(drawEdges.t); drawEdges.t = setTimeout(() => { drawEdges(); moveInk(); }, 120); });
-addEventListener("hashchange", readImport);
+addEventListener("hashchange", () => { readImport(); render(); });
+addEventListener("storage", (e) => {
+  if (e.key !== KEY) return;
+  try { Object.assign(store, JSON.parse(e.newValue) || {}); render(); toast("Avance actualizado ✓"); } catch {}
+});
 document.fonts?.ready.then(() => { drawEdges(); moveInk(); });
 setTimeout(drawEdges, 1700);
 window.__ruta = { setTab, select };
